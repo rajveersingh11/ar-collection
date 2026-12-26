@@ -1,9 +1,13 @@
-const CACHE_NAME = 'ar-collection-v1';
+const CACHE_NAME = 'ar-collection-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(['/', '/favicon.svg']))
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        cache.addAll(['/', '/images/ar-logo.png', '/images/icon-192.png', '/images/icon-512.png'])
+      )
   );
 });
 

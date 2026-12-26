@@ -36,6 +36,11 @@ const CATALOG_STORAGE_KEY = 'ar_collection_catalog_v1';
 const WISHLIST_STORAGE_KEY = 'ar_collection_wishlist_v1';
 const RECENT_STORAGE_KEY = 'ar_collection_recent_v1';
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
 interface FlyingThumb {
   id: number;
   image: string;
@@ -98,6 +103,8 @@ export function App() {
   const [isTrackOpen, setIsTrackOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [installPrompt, setInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
 
   const [wishlistIds, setWishlistIds] = useState<string[]>(() => {
     try {
@@ -140,13 +147,29 @@ export function App() {
     const onScroll = () => {
       setShowScrollTop(window.scrollY > 580);
     };
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
     };
   }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    if (outcome === 'accepted') {
+      setInstallPrompt(null);
+      showToast('AR Collection app installed!');
+    }
+  };
 
   useEffect(() => {
     fetch('/api/products')
@@ -342,6 +365,8 @@ export function App() {
         onSelectCategory={setSelectedCategory}
         shortlistCount={totalBagCount}
         onOpenBag={() => setIsBagOpen(true)}
+        canInstall={Boolean(installPrompt)}
+        onInstallApp={handleInstallApp}
       />
 
       <main className="flex-1">

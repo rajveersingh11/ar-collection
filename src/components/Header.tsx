@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Instagram, Menu, ShoppingBag, X } from 'lucide-react';
+import { Download, Instagram, Menu, ShoppingBag, X } from 'lucide-react';
 import { BrandCrest, WhatsAppIcon } from './BrandCrest';
 import { buildWhatsAppUrl, STORE_CONFIG } from '../config/store';
 import type { CatalogCategory } from '../data/catalog';
@@ -8,12 +8,16 @@ interface HeaderProps {
   onSelectCategory: (category: 'All' | CatalogCategory) => void;
   shortlistCount: number;
   onOpenBag: () => void;
+  canInstall?: boolean;
+  onInstallApp?: () => void;
 }
 
 export function Header({
   onSelectCategory,
   shortlistCount,
   onOpenBag,
+  canInstall = false,
+  onInstallApp,
 }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -93,6 +97,18 @@ export function Header({
 
         {/* Actions */}
         <div className="flex items-center gap-1.5 sm:gap-3">
+          {canInstall && onInstallApp && (
+            <button
+              type="button"
+              onClick={onInstallApp}
+              className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-[#c7e84b] hover:bg-[#c7e84b]/15 transition-colors px-2.5 py-1.5 rounded-md border border-[#c7e84b]/40 cursor-pointer"
+              title="Install AR Collection App"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Install App</span>
+            </button>
+          )}
+
           <button
             id="header-bag-btn"
             type="button"
@@ -188,6 +204,19 @@ export function Header({
             <Instagram className="w-4 h-4" />
             {STORE_CONFIG.instagramHandle}
           </a>
+          {canInstall && onInstallApp && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                onInstallApp();
+              }}
+              className="flex items-center gap-2 w-full text-left py-2.5 px-3 rounded-md text-sm font-semibold text-[#c7e84b] bg-[#542c5f]/60"
+            >
+              <Download className="w-4 h-4" />
+              Install AR Collection App
+            </button>
+          )}
         </div>
       )}
     </header>
