@@ -7,7 +7,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'https://ar-collection.onrender.com',
+        target: '/',
         changeOrigin: true,
       },
     },
