@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AR Collection — Shoe Baseline Alignment &amp; BG Removal Tool</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, sans-serif;
+      background: #0b0b0d;
+      color: #f3f3f5;
+      padding: 24px;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; }
+    h1 { font-size: 22px; margin: 0 0 6px; }
+    p { color: #a1a1aa; font-size: 13px; margin: 0 0 20px; }
+    .controls {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+      background: #141417; border: 1px solid rgba(255,255,255,0.12);
+      padding: 14px; border-radius: 10px; margin-bottom: 18px;
+    }
+    label { font-size: 12px; color: #d4d4d8; display: flex; align-items: center; gap: 8px; }
+    button {
+      background: #d4af37; color: #0b0b0d; border: none; font-weight: 700;
+      font-size: 12px; padding: 9px 14px; border-radius: 6px; cursor: pointer;
+    }
+    button:hover { background: #e5c354; }
+    .stage {
+      background: #f2ede4; border-radius: 12px; padding: 16px;
+      display: flex; justify-content: center; border: 1px solid rgba(255,255,255,0.15);
+    }
+    canvas { max-width: 100%; height: auto; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Shoe Baseline Alignment &amp; White-BG Removal — AR Collection</h1>
+    <p>Drop any sneaker photo (PNG/JPG), remove its outer white studio border using edge-connected flood-fill, align the sole onto the baseline, and export a transparent 900×650 PNG.</p>
+
+    <div class="controls">
+      <input type="file" id="fileInput" accept="image/*" />
+      <label><input type="checkbox" id="removeBg" checked /> Remove White BG</label>
+      <label>Threshold <input type="range" id="threshRange" min="200" max="248" step="2" value="230" /></label>
+      <label>Scale <input type="range" id="scaleRange" min="0.4" max="1.6" step="0.02" value="1" /></label>
+      <label>Vertical Offset <input type="range" id="yRange" min="-150" max="150" step="2" value="0" /></label>
+      <label><input type="checkbox" id="showGuide" checked /> Baseline Guide</label>
+      <button id="exportBtn" type="button">Export Transparent PNG</button>
+    </div>
+
+    <div class="stage">
+      <canvas id="canvas" width="900" height="650"></canvas>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const fileInput = document.getElementById('fileInput');
+    const removeBg = document.getElementById('removeBg');
+    const threshRange = document.getElementById('threshRange');
+    const scaleRange = document.getElementById('scaleRange');
+    const yRange = document.getElementById('yRange');
+    const showGuide = document.getElementById('showGuide');
+    const exportBtn = document.getElementById('exportBtn');
+
+    let img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.src = '/images/product-gum-sole.png';
+    img.onload = () => draw(false);
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        img = new Image();
+        img.onload = () => draw(false);
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    [removeBg, threshRange, scaleRange, yRange, showGuide].forEach((el) =>
+      el.addEventListener('input', () => draw(false))
+    );
+
+    function stripOuterWhiteBg(targetCtx, width, height, minLum) {
+      const imgData = targetCtx.getImageData(0, 0, width, height);
+      const data = imgData.data;
+      const visited = new Uint8Array(width * height);
+      const queue = [];
+
+      const isBg = (i) => {
+        const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+        if (a === 0) return true;
+        const minC = Math.min(r, g, b);
+        const maxC = Math.max(r, g, b);
+        return minC >= minLum && (maxC - minC) <= 24;
+      };
+
+      const push = (x, y) => {
+        const idx = y * width + x;
+        if (visited[idx]) return;
+        visited[idx] = 1;
+        if (isBg(idx * 4)) queue.push(x, y);
+      };
+
+      for (let x = 0; x < width; x++) { push(x, 0); push(x, height - 1); }
+      for (let y = 0; y < height; y++) { push(0, y); push(width - 1, y); }
+
+      let head = 0;
+      while (head < queue.length) {
+        const cx = queue[head++];
+        const cy = queue[head++];
+        data[(cy * width + cx) * 4 + 3] = 0;
+
+        if (cx > 0) push(cx - 1, cy);
+        if (cx < width - 1) push(cx + 1, cy);
+        if (cy > 0) push(cx, cy - 1);
+        if (cy < height - 1) push(cx, cy + 1);
+      }
+
+      targetCtx.putImageData(imgData, 0, 0);
+    }
+
+    function draw(forExport = false) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const baselineY = 530;
+
+      if (img && img.width) {
+        const scale = parseFloat(scaleRange.value);
+        const yOffset = parseFloat(yRange.value);
+        const targetW = 680 * scale;
+        const targetH = (img.height / img.width) * targetW;
+        const x = (canvas.width - targetW) / 2;
+        const y = baselineY - targetH + yOffset;
+        ctx.drawImage(img, x, y, targetW, targetH);
+
+        if (removeBg.checked) {
+          stripOuterWhiteBg(ctx, canvas.width, canvas.height, parseInt(threshRange.value, 10));
+        }
+      }
+
+      if (!forExport && showGuide.checked) {
+        ctx.save();
+        ctx.strokeStyle = '#c59b27';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(40, baselineY);
+        ctx.lineTo(canvas.width - 40, baselineY);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    exportBtn.addEventListener('click', () => {
+      draw(true);
+      const link = document.createElement('a');
+      link.download = 'aligned-transparent-sneaker.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      draw(false);
+    });
+  </script>
+</body>
+</html>
