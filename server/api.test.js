@@ -148,4 +148,25 @@ describe('AR Collection SQLite API', () => {
     });
     assert.equal(onRes.status, 200);
   });
+
+  it('GET /robots.txt returns crawler rules and sitemap URL', async () => {
+    const res = await fetch(`${baseUrl}/robots.txt`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') || '', /^text\/plain/);
+    const body = await res.text();
+    assert.match(body, /User-agent: \*/);
+    assert.match(body, /Disallow: \/api\//);
+    assert.match(body, /Sitemap: https:\/\/arcollection\.skyonitsolutions\.com\/sitemap\.xml/);
+  });
+
+  it('GET /sitemap.xml returns valid XML with root and in-stock product URLs', async () => {
+    const res = await fetch(`${baseUrl}/sitemap.xml`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') || '', /^application\/xml/);
+    const xml = await res.text();
+    assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
+    assert.match(xml, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
+    assert.match(xml, /<loc>https:\/\/arcollection\.skyonitsolutions\.com\/<\/loc>/);
+    assert.match(xml, /<loc>https:\/\/arcollection\.skyonitsolutions\.com\/\?pair=retro-gum-sole-low<\/loc>/);
+  });
 });

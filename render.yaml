@@ -13,6 +13,8 @@ services:
         value: "331505"
       - key: DB_PATH
         value: /data/ar_collection.db
+      - key: SITE_URL
+        value: https://arcollection.skyonitsolutions.com
     disk:
       name: ar-collection-data
       mountPath: /data

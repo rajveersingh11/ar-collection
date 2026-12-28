@@ -12,6 +12,7 @@ const DIST_UPLOADS_DIR = path.join(DIST_DIR, 'images', 'uploads');
 
 const PORT = Number(process.env.PORT || 3001);
 const ADMIN_PIN = process.env.ADMIN_PIN || '331505';
+const DEFAULT_SITE_URL = 'https://arcollection.skyonitsolutions.com';
 
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -30,7 +31,23 @@ const MIME_TYPES = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.xml': 'application/xml; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
 };
+
+function getSiteUrl() {
+  const raw = process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || DEFAULT_SITE_URL;
+  return String(raw).replace(/\/+$/, '');
+}
+
+function escapeXml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
 
 initDatabase();
 
@@ -317,6 +334,57 @@ export const server = http.createServer(async (req, res) => {
 
     if (pathname.startsWith('/api/')) {
       return sendJson(res, 404, { error: 'Not found' });
+    }
+
+    if (req.method === 'GET' && pathname === '/robots.txt') {
+      const siteUrl = getSiteUrl();
+      const robotsTxt = [
+        'User-agent: *',
+        'Allow: /',
+        'Disallow: /api/',
+        '',
+        `Sitemap: ${siteUrl}/sitemap.xml`,
+        '',
+      ].join('\n');
+      res.writeHead(200, {
+        ...SECURITY_HEADERS,
+        'Content-Type': MIME_TYPES['.txt'],
+        'Cache-Control': 'public, max-age=3600',
+      });
+      return res.end(robotsTxt);
+    }
+
+    if (req.method === 'GET' && pathname === '/sitemap.xml') {
+      const siteUrl = getSiteUrl();
+      const lastmod = new Date().toISOString().slice(0, 10);
+      const products = listProducts().filter((p) => p.inStock !== false);
+
+      const urlEntries = [
+        { loc: `${siteUrl}/`, changefreq: 'daily', priority: '1.0' },
+        ...products.map((product) => ({
+          loc: `${siteUrl}/?pair=${encodeURIComponent(product.id)}`,
+          changefreq: 'weekly',
+          priority: '0.8',
+        })),
+      ];
+
+      const xml = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+        ...urlEntries.map(
+          (entry) =>
+            `  <url>\n    <loc>${escapeXml(entry.loc)}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>${entry.changefreq}</changefreq>\n    <priority>${entry.priority}</priority>\n  </url>`
+        ),
+        '</urlset>',
+        '',
+      ].join('\n');
+
+      res.writeHead(200, {
+        ...SECURITY_HEADERS,
+        'Content-Type': MIME_TYPES['.xml'],
+        'Cache-Control': 'public, max-age=3600',
+      });
+      return res.end(xml);
     }
 
     // Serve uploaded images from public/images/uploads even before rebuild
